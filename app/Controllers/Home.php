@@ -11,7 +11,7 @@ class Home extends BaseController
     function __construct()
     {
         helper('form');
-        helper(['form', 'number']);
+        helper(['number', 'form']);
         $this->productModel = new ProductModel();
     }
     public function index()
