@@ -45,6 +45,15 @@
         'readonly' => true]) ?>
 </div>
 <div class="col-12">
+    <?= form_label('Kode Voucher', 'voucher_code', ['class' => 'form-label']) ?>
+    <?= form_input([
+        'name' => 'voucher_code',
+        'id' => 'voucher_code',
+        'class' => 'form-control',
+        'placeholder' => 'Contoh: FLASH10'
+    ]) ?>
+</div>
+<div class="col-12">
     <?= form_submit(
         'submit',
         'Buat Pesanan',
@@ -79,15 +88,69 @@
       endif;
       ?>
       <tr>
-          <td colspan="2"></td>
-          <td>Subtotal</td>
-          <td><?= number_to_currency($total, 'IDR') ?></td>
-      </tr>
-      <tr>
-          <td colspan="2"></td>
-          <td>Total</td>
-          <td><span id="total"><?= number_to_currency($total, 'IDR') ?></span></td>
-      </tr>
+    <td colspan="2"></td>
+    <td><strong>Subtotal</strong></td>
+    <td id="subtotal">
+        <?= number_to_currency($total, 'IDR') ?>
+    </td>
+</tr>
+
+<tr>
+    <td colspan="2"></td>
+    <td class="text-danger">
+        Diskon Voucher
+    </td>
+    <td class="text-danger" id="diskon">
+        - IDR 0
+    </td>
+</tr>
+
+<tr>
+    <td colspan="2"></td>
+    <td>
+        PPN (11%)
+    </td>
+    <td id="ppn">
+        IDR 0
+    </td>
+</tr>
+
+<tr>
+    <td colspan="2"></td>
+    <td>
+        Biaya Admin
+    </td>
+    <td id="admin">
+        IDR 0
+    </td>
+</tr>
+
+<tr>
+    <td colspan="2"></td>
+    <td class="text-success">
+        <strong>
+            Subtotal
+            <br>
+            <small>(+PPN+Admin−Voucher)</small>
+        </strong>
+    </td>
+    <td id="subtotal_semua" class="fw-bold text-success">
+        IDR 0
+    </td>
+</tr>
+<tr>
+    <td colspan="2"></td>
+    <td>
+        <strong>
+            Grand Total
+            <br>
+            <small>(incl. Ongkir)</small>
+        </strong>
+    </td>
+    <td class="fw-bold fs-5" id="total">
+        <?= number_to_currency($total, 'IDR') ?>
+    </td>
+</tr>
   </tbody>
 </table>
     </div>
@@ -98,16 +161,115 @@
 $(document).ready(function() {
     let ongkir = 0;
 let subtotal = <?= $total ?>;
+
+let diskon = 0;
+let ppn = 0;
+let admin = 0;
+
 hitungTotal();
 
 function hitungTotal() {
-    let total = subtotal + ongkir;
 
+    // ==========================
+    // KODE VOUCHER
+    // ==========================
+    let voucher = ($("#voucher_code").val() || "").toUpperCase();
+
+    // ==========================
+    // HITUNG DISKON
+    // (dari subtotal barang)
+    // ==========================
+    if (voucher == "FLASH10") {
+
+        diskon = subtotal * 0.10;
+
+    } else if (voucher == "FLASH15") {
+
+        diskon = subtotal * 0.15;
+
+    } else if (voucher == "MEMBER20") {
+
+        diskon = subtotal * 0.20;
+
+    } else {
+
+        diskon = 0;
+
+    }
+
+    // ==========================
+    // HITUNG PPN
+    // 11% dari subtotal barang
+    // ==========================
+    ppn = subtotal * 0.11;
+
+    // ==========================
+    // HITUNG BIAYA ADMIN
+    // dari subtotal barang
+    // ==========================
+    if (subtotal <= 20000000) {
+
+        admin = subtotal * 0.006;
+
+    } else if (subtotal <= 40000000) {
+
+        admin = subtotal * 0.008;
+
+    } else {
+
+        admin = subtotal * 0.01;
+
+    }
+
+    // ==========================
+    // SUBTOTAL AKHIR
+    // ==========================
+    let subtotalSemua = subtotal - diskon + ppn + admin;
+
+    // ==========================
+    // GRAND TOTAL
+    // ==========================
+    let total = subtotalSemua + ongkir;
+
+    // ==========================
+    // INPUT HIDDEN
+    // ==========================
     $("#ongkir").val(ongkir);
-    $("#total").text(`IDR ${total.toLocaleString('id-ID')}`);
+
     $("#total_harga").val(total);
-}
-	$('#kelurahan').select2({
+
+    // ==========================
+    // TAMPILKAN KE HALAMAN
+    // ==========================
+    $("#subtotal").text(
+        "IDR " + subtotal.toLocaleString("id-ID")
+    );
+
+    $("#diskon").text(
+        "- IDR " + diskon.toLocaleString("id-ID")
+    );
+
+    $("#ppn").text(
+        "IDR " + ppn.toLocaleString("id-ID")
+    );
+
+    $("#admin").text(
+        "IDR " + admin.toLocaleString("id-ID")
+    );
+
+    $("#subtotal_semua").text(
+        "IDR " + subtotalSemua.toLocaleString("id-ID")
+    );
+
+    $("#ongkir_text").text(
+        "IDR " + ongkir.toLocaleString("id-ID")
+    );
+
+    $("#total").text(
+        "IDR " + total.toLocaleString("id-ID")
+    );
+
+}	$('#kelurahan').select2({
 	    placeholder: 'Cari daerah tujuan',
 	    minimumInputLength: 3,
         ajax: {
@@ -138,22 +300,28 @@ $.ajax({
     data: {
         destination: id_kelurahan
     },
-    success: function (data) { 
-        data.forEach(function (item) {
-            $("#layanan").append(
-                $('<option>', {
-                    value: item.cost,
-                    text: `${item.description} (${item.service}) : estimasi ${item.etd}`
-                })
-            );
-        });
-    }
+    success: function (data) {
+
+    data.forEach(function(item){
+        $("#layanan").append(
+            $("<option>",{
+                value: item.cost,
+                text: item.description + " (" + item.service + ") : estimasi " + item.etd
+            })
+        );
+    });
+
+}
 }); 
 });
 $("#layanan").on('change', function() {
     ongkir = parseInt($(this).val());
     hitungTotal();
-}); 
+});     
+$("#voucher_code").on("keyup", function () {    
+    hitungTotal();
+
+});
 });
 </script>
 <?= $this->endSection() ?>

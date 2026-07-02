@@ -17,7 +17,7 @@ class TransaksiController extends BaseController
 
 public function __construct()
 {
-    helper(['number', 'form']);
+    helper(['number', 'form','transaksi'    ]);
     $this->cart = service('cart');
     $this->transactionModel = new TransactionModel();
     $this->transactionDetailModel = new TransactionDetailModel(); 
@@ -117,21 +117,53 @@ public function buy()
     $db = \Config\Database::connect();
     $db->transStart(); 
 
-    $subtotal = 0;
-    foreach ($cartItems as $item) {
-        $subtotal += $item['qty'] * $item['price'];
-    }
+    // Hitung subtotal
+$subtotal = 0;
 
-    $ongkir = (int) $this->request->getPost('ongkir');
+foreach ($cartItems as $item) {
+    $subtotal += $item['qty'] * $item['price'];
+}
 
+// Ambil data dari form
+$ongkir = (double) $this->request->getPost('ongkir');
+$voucherCode = $this->request->getPost('voucher_code');
+
+// Hitung diskon voucher
+$voucher = hitung_diskon_voucher($subtotal, $voucherCode);
+
+$diskonVoucher = $voucher['diskon'];
+$voucherCode = $voucher['kode'];
+
+// Hitung PPN
+$ppn = hitung_ppn($subtotal);
+
+// Hitung Biaya Admin
+$biayaAdmin = hitung_biaya_admin($subtotal);
+
+// Subtotal setelah seluruh komponen
+$subtotalSemua = $subtotal - $diskonVoucher + $ppn + $biayaAdmin;
+
+// Grand Total
+$grandTotal = $subtotalSemua + $ongkir;
+
+// Data transaksi
     $transaction = [
-        'username'    => $this->request->getPost('username'),
-        'alamat'      => $this->request->getPost('alamat'),
-        'ongkir'      => $ongkir,
-        'total_harga' => $subtotal + $ongkir,
-        'status'      => 0, 
-    ];
 
+    'username'         => $this->request->getPost('username'),
+    'alamat'           => $this->request->getPost('alamat'),
+    'ongkir'           => $ongkir,
+
+    'ppn'              => $ppn,
+    'biaya_admin'      => $biayaAdmin,
+
+    'voucher_code'     => $voucherCode,
+    'diskon_voucher'   => $diskonVoucher,
+
+    'total_harga'      => $grandTotal,
+
+    'status'           => 0
+
+];
     // insert transaction
     if (!$this->transactionModel->insert($transaction)) {
         $db->transRollback();
